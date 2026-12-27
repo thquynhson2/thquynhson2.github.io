@@ -206,6 +206,7 @@ body.examon .toplk{display:none!important}
 .cd.cdot .cdh{background:#E3F6EC}
 .cd.cdot .cdh b{color:var(--ok)}
 @media (max-width:700px){ .ot-row{flex-wrap:wrap} .ot-l,.ot-slot{flex-basis:100%} .ot-ar{display:none} }
+.pk-b.dn{opacity:.7;border-style:dashed}.pk-dn{font-style:normal;font-size:.8em;color:#1b7a3a;font-weight:700;margin-left:4px}
 </style>
 </head>
 <body>
@@ -473,8 +474,9 @@ const YCCD = {"3A1.1": {"lop": 3, "nd": "Thông tin và xử lí thông tin", "y
 
 /* ---------- storage (an toàn khi trình duyệt chặn lưu trữ) ---------- */
 var MEM = {};
-function sget(k, d){ try{ var v = localStorage.getItem(k); return v===null ? (k in MEM ? MEM[k] : d) : JSON.parse(v); }catch(e){ return k in MEM ? MEM[k] : d; } }
-function sset(k, v){ MEM[k]=v; try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+var LSFAIL = {};
+function sget(k, d){ if(LSFAIL[k] && (k in MEM)) return MEM[k]; try{ var v = localStorage.getItem(k); return v===null ? (k in MEM ? MEM[k] : d) : JSON.parse(v); }catch(e){ return k in MEM ? MEM[k] : d; } }
+function sset(k, v){ MEM[k]=v; try{ localStorage.setItem(k, JSON.stringify(v)); delete LSFAIL[k]; }catch(e){ LSFAIL[k] = 1; try{ localStorage.removeItem(k); }catch(e2){} } }
 var KEY = "thth_chudeA_ketqua_v1", KSET = "thth_chudeA_caidat_v1";
 function settings(){ var s = sget(KSET, {}); return {n: s.n||10, pin: s.pin||"2026"}; }
 
@@ -548,7 +550,8 @@ function fmtCode(c){ var s = ("000000"+c).slice(-6); return s.slice(0,3) + " " +
 
 /* ---------- chọn tên học sinh từ danh sách lớp ---------- */
 function noDau(s){ return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").toLowerCase(); }
-var PICK = {};
+var PICK = {}, WEBDA = {};
+function daNop(stt){ var m = ($("inCode") ? $("inCode").value.replace(/\D/g, "") : ""); return (WEBDA[m] || []).indexOf(+stt) >= 0; }
 function renderPicker(boxId, cls, onChange){
   var names = (roster()[String(cls||"").toUpperCase()] || []);
   var box = $(boxId);
@@ -556,13 +559,13 @@ function renderPicker(boxId, cls, onChange){
   if(!names.filter(Boolean).length){ box.classList.add("hide"); box.innerHTML = ""; return false; }
   box.classList.remove("hide");
   box.innerHTML = '<div class="picker"><div class="pk-h">👇 Em bấm vào tên của mình</div><input class="pk-s" placeholder="🔍 Gõ tên hoặc số thứ tự của em" autocomplete="off">'
-    + '<div class="pk-list">' + names.map(function(n, i){ return n ? '<button type="button" class="pk-b" data-stt="'+(i+1)+'" data-k="'+esc(noDau(n))+'"><b>'+(i+1)+'</b><span>'+esc(n)+'</span></button>' : ''; }).join("") + '</div>'
+    + '<div class="pk-list">' + names.map(function(n, i){ var dn = boxId === "pick2" && daNop(i + 1); return n ? '<button type="button" class="pk-b'+(dn?' dn':'')+'" data-stt="'+(i+1)+'" data-k="'+esc(noDau(n))+'"'+(dn?' title="Bạn này đã nộp bài với mã này"':'')+'><b>'+(i+1)+'</b><span>'+esc(n)+(dn?' <i class="pk-dn">✔ đã nộp</i>':'')+'</span></button>' : ''; }).join("") + '</div>'
     + '<div class="pk-sel"></div></div>';
   var inp = box.querySelector(".pk-s"), list = box.querySelector(".pk-list");
   function select(b){
     Array.prototype.forEach.call(list.children, function(x){ x.classList.toggle("on", x===b); });
     PICK[boxId] = b ? +b.dataset.stt : 0;
-    box.querySelector(".pk-sel").textContent = b ? "✅ Em là: " + b.dataset.stt + ". " + b.querySelector("span").textContent : "";
+    box.querySelector(".pk-sel").innerHTML = b ? (b.classList.contains("dn") ? "<b style='color:#b42318'>⚠️ Bạn số " + b.dataset.stt + " đã nộp bài với mã này. Nếu em không phải là bạn này, hãy bấm lại vào ĐÚNG tên của em.</b>" : "✅ Em là: " + esc(b.dataset.stt + ". " + b.querySelector("span").textContent)) : "";
     onChange();
   }
   inp.addEventListener("input", function(){
@@ -605,7 +608,7 @@ function webLoadDs(ma, lop){
   Promise.resolve(SYNC.candidates()[0]).then(function(url){ return fetch(url + "?api=ds&ma=L" + ma, { cache:"no-store" }); })
     .then(function(r){ return r.json(); })
     .then(function(d){
-      webDsDone[k] = 1; if(d && d.tg) WEBCFG[ma] = { tg:+d.tg, vp:+d.vp || 3, n:+d.n || 0 };
+      webDsDone[k] = 1; if(d && d.da) WEBDA[String(ma).replace(/^L/, "")] = d.da; if(d && d.tg) WEBCFG[ma] = { tg:+d.tg, vp:+d.vp || 3, n:+d.n || 0 };
       if(d && d.lop === lop && d.ds && d.ds.filter(Boolean).length){ window.DSLOP[lop] = d.ds; sset(kc, { d: dayKey(), ds: d.ds, cfg: WEBCFG[ma] || null }); return ""; }
       if(d && d.ok) return " · (lớp " + lop + " chưa có danh sách – em gõ họ tên)";
       if(d && d.err === "het") return " · (mã đã quá 24 giờ – em gõ họ tên)";
@@ -1533,6 +1536,9 @@ $("btnSaveSet").addEventListener("click", function(){
   sset(KSET, s); $("inNewPin").value=""; applyFree(); toast("Đã lưu cài đặt.");
 });
 /* ===== Gửi kết quả về máy giáo viên qua mạng LAN (máy chủ MayChu.ps1) ===== */
+/* số bản ghi THỰC SỰ đã lưu trong trình duyệt (khi đầy bộ nhớ, bản lưu cũ hơn bản đang dùng) */
+function persistLen(k){ try{ var v = localStorage.getItem(k); return v ? (JSON.parse(v) || []).length : 0; }catch(e){ return -1; } }
+var SYNC_CHK = 0;
 var SYNC = (function(){
   var KOUT = "thth_hangdoi_v1";
   /* Danh sách địa chỉ có thể là máy chủ: tên máy trước, IP sau; tự dò lại khi mất kết nối */
@@ -1576,7 +1582,7 @@ var SYNC = (function(){
     Promise.resolve(candidates()[0]).then(function(url){ if(!url) throw 0; return fetch(url + "?api=kq", { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: batch.map(function(r){ return JSON.stringify(r); }).join("\n") }); })
       .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
       .then(function(d){
-        if(!d || !d.ok) throw new Error("save");
+        if(!d || !d.ok || d.n === 0) throw new Error("save");
         var cur = sget(KOUT, []); sset(KOUT, cur.slice(batch.length)); busy = false;
         if(cur.length > batch.length) send();
       })
@@ -1587,7 +1593,7 @@ var SYNC = (function(){
     if(!force && $("scReport").classList.contains("hide")) return;
     pulling = true;
     var KFROM = "thth_maychu_tu_v2", from = 0, url = "";
-    ready().then(function(u){ if(!u) throw 0; url = u; var s = sget(KFROM, {}); from = (s.url === u ? +s.n : 0) || 0; return fetch(u + "?api=kq&from=" + from, { cache: "no-store" }); })
+    ready().then(function(u){ if(!u) throw 0; url = u; var s = sget(KFROM, {}); from = (s.url === u ? +s.n : 0) || 0; if(!SYNC_CHK){ SYNC_CHK = 1; if(s.c !== persistLen(KEY)) from = 0; } return fetch(u + "?api=kq&from=" + from, { cache: "no-store" }); })
       .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
       .then(function(d){
         pulling = false; if(d && d.err){ setState(false, d.err); return; } total = d.n;
@@ -1596,7 +1602,7 @@ var SYNC = (function(){
         all.forEach(function(r){ seen[r.id] = 1; });
         (d.recs || []).forEach(function(o){ if(o && o.id && !seen[o.id]){ seen[o.id] = 1; all.push(o); add++; } });
         if(add) sset(KEY, all);
-        sset(KFROM, { url: url, n: d.n }); setState(true);
+        sset(KFROM, { url: url, n: d.n, c: all.length }); setState(true);
         if(add){ fillClasses(); fillBai(); fillMa(); renderReport(); renderCodes(); }
       })
       .catch(function(){ pulling = false; lost(); setState(false); });
